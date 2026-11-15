@@ -81,8 +81,23 @@ export default function PetProfileScreen({ route, navigation }: { route: any; na
   };
   const editText = (title: string, field: string, current?: string, multiline = false) =>
     editField({ title, value: current ?? '', multiline, onSave: (v) => patch({ [field]: v.trim() || null }) });
+  // Tamaño en centímetros (solo número). Se guarda como "45 cm" para que se lea igual en todas partes.
+  const editSize = () =>
+    editField({
+      title: 'Tamaño (cm)',
+      value: sizeCm(data?.size) ?? '',
+      placeholder: 'Ej. 45',
+      numeric: true,
+      onSave: async (v) => {
+        const clean = v.replace(',', '.').trim();
+        if (!clean) return patch({ size: '' }); // el servidor acepta texto, no null
+        const n = Number(clean);
+        if (!isFinite(n) || n <= 0 || n > 300) throw new Error('Escribe solo el número en centímetros, por ejemplo 45.');
+        return patch({ size: `${Number(n.toFixed(1))} cm` });
+      },
+    });
   const editNum = (title: string, field: string, current?: string) =>
-    editField({ title, value: current ?? '', numeric: true, onSave: (v) => patch({ [field]: v ? Number(v) : null }) });
+    editField({ title, value: current ?? '', numeric: true, onSave: (v) => patch({ [field]: v ? Number(v.replace(',', '.')) : null }) });
 
   if (isLoading) return <Loading />;
   if (isError || !data) {
@@ -236,7 +251,7 @@ export default function PetProfileScreen({ route, navigation }: { route: any; na
         {/* Stats */}
         <View style={styles.stats}>
           <Stat label="Peso" value={data.weightKg ? `${data.weightKg} Kg` : '—'} onEdit={() => editNum('Peso (Kg)', 'weightKg', data.weightKg ? String(data.weightKg) : '')} />
-          <Stat label="Tamaño" value={data.size ?? '—'} onEdit={() => editText('Tamaño (Pequeño/Mediano/Grande)', 'size', data.size)} />
+          <Stat label="Tamaño" value={sizeDisplay(data.size)} onEdit={editSize} />
           <Stat label="Microchip" value={data.microchip ? `#${data.microchip}` : '—'} onEdit={() => editText('Microchip', 'microchip', data.microchip)} />
         </View>
 
@@ -292,6 +307,19 @@ export default function PetProfileScreen({ route, navigation }: { route: any; na
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/** "45 cm" / "45" -> "45" (para editar). null si es un valor antiguo en texto ("Mediano"). */
+function sizeCm(size?: string | null): string | null {
+  const m = size?.trim().match(/^(\d+(?:[.,]\d+)?)\s*(cm)?$/i);
+  return m ? m[1].replace(',', '.') : null;
+}
+
+/** Tamaño para mostrar: "45 cm"; los valores antiguos en texto se muestran tal cual. */
+function sizeDisplay(size?: string | null): string {
+  if (!size?.trim()) return '—';
+  const cm = sizeCm(size);
+  return cm ? `${cm} cm` : size;
 }
 
 // Toda la tarjeta / fila es tocable para editar (antes solo el lápiz, muy pequeño).

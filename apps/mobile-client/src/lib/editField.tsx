@@ -57,7 +57,8 @@ export function EditFieldHost() {
           <TextInput
             style={[styles.input, opts?.multiline && { height: 90, textAlignVertical: 'top' }]}
             value={text}
-            onChangeText={setText}
+            // Campos numéricos: solo dígitos y separador decimal (también al pegar texto).
+            onChangeText={(t) => setText(opts?.numeric ? t.replace(/[^0-9.,]/g, '') : t)}
             placeholder={opts?.placeholder}
             placeholderTextColor={colors.muted}
             multiline={opts?.multiline}

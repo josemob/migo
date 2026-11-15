@@ -51,6 +51,9 @@ function ageLabel(birthDate?: string | null): string | null {
 const SIZE_SHORT: Record<string, string> = { pequeño: 'P', pequeno: 'P', mediano: 'M', grande: 'G' };
 function sizeLabel(size?: string | null): string | null {
   if (!size) return null;
+  // Tamaño en centímetros ("45 cm" o "45"); los valores antiguos (Pequeño/Mediano/Grande) siguen en letra.
+  const cm = size.trim().match(/^(\d+(?:[.,]\d+)?)\s*(cm)?$/i);
+  if (cm) return `${cm[1].replace(',', '.')} cm`;
   return SIZE_SHORT[size.trim().toLowerCase()] ?? size.trim().charAt(0).toUpperCase();
 }
 
