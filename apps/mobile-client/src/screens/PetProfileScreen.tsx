@@ -294,29 +294,39 @@ export default function PetProfileScreen({ route, navigation }: { route: any; na
   );
 }
 
+// Toda la tarjeta / fila es tocable para editar (antes solo el lápiz, muy pequeño).
+// El lápiz queda como indicador visual.
 function Stat({ label, value, onEdit }: { label: string; value: string; onEdit: () => void }) {
   return (
-    <View style={styles.stat}>
-      <Pressable style={styles.statEdit} onPress={onEdit}>
+    <Pressable
+      style={({ pressed }) => [styles.stat, pressed && styles.pressed]}
+      onPress={onEdit}
+      accessibilityRole="button"
+      accessibilityLabel={`Editar ${label}`}
+    >
+      <View style={styles.statEdit} pointerEvents="none">
         <TabIcon name="edit" color={colors.muted} size={14} />
-      </Pressable>
+      </View>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue} numberOfLines={1}>{value}</Text>
-    </View>
+    </Pressable>
   );
 }
 
 function Field({ label, value, onEdit, border, valueColor }: { label: string; value: string; onEdit: () => void; border?: boolean; valueColor?: string }) {
   return (
-    <View style={[styles.field, border && styles.fieldBorder]}>
+    <Pressable
+      style={({ pressed }) => [styles.field, border && styles.fieldBorder, pressed && styles.pressed]}
+      onPress={onEdit}
+      accessibilityRole="button"
+      accessibilityLabel={`Editar ${label}`}
+    >
       <View style={{ flex: 1 }}>
         <Text style={styles.fieldLabel}>{label}</Text>
         <Text style={[styles.fieldValue, valueColor && { color: valueColor }]}>{value}</Text>
       </View>
-      <Pressable onPress={onEdit} hitSlop={10}>
-        <TabIcon name="edit" color={colors.muted} size={16} />
-      </Pressable>
-    </View>
+      <TabIcon name="edit" color={colors.muted} size={16} />
+    </Pressable>
   );
 }
 
@@ -365,9 +375,11 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center', marginTop: 4 },
 
   section: { fontSize: 15, color: colors.muted, fontWeight: '600', marginTop: 24, marginBottom: 10, marginLeft: 4 },
-  card: { backgroundColor: colors.white, borderRadius: radius.lg, boxShadow: cardShadow },
+  // overflow: el fondo de "presionado" de la primera/última fila respeta las esquinas.
+  card: { backgroundColor: colors.white, borderRadius: radius.lg, boxShadow: cardShadow, overflow: 'hidden' },
   field: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   fieldBorder: { borderTopWidth: 1, borderTopColor: '#F0ECF3' },
+  pressed: { backgroundColor: '#F7F2FA' },
   fieldLabel: { fontSize: 13, color: colors.muted },
   fieldValue: { fontSize: 16, color: colors.text, marginTop: 3 },
 
