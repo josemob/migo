@@ -111,7 +111,7 @@ function SponsorshipSection({ clinics, active }: { clinics: Clinic[]; active: Cl
 function GeneralPushCard() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [audience, setAudience] = useState<'owners' | 'staff' | 'all'>('owners');
+  const [audience, setAudience] = useState<'owners' | 'staff' | 'all' | 'vet_app' | 'client_app'>('owners');
 
   const send = useMutation({
     mutationFn: () => api<{ devices: number; sent: number }>('/admin/marketing/push/general', { method: 'POST', body: { title, body, audience } }),
@@ -133,10 +133,21 @@ function GeneralPushCard() {
       <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={300} rows={3} placeholder="Escribe el mensaje que verán los usuarios…" className="mb-3 w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500" />
       <label className="mb-1 block text-xs font-semibold text-slate-500">Público</label>
       <select value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)} className="mb-4 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
-        <option value="owners">Dueños de mascotas</option>
-        <option value="staff">Personal de clínicas</option>
-        <option value="all">Todos</option>
+        <optgroup label="Por app instalada">
+          <option value="vet_app">Usuarios de Migo Vet (app de veterinarios)</option>
+          <option value="client_app">Usuarios de Migo (app de dueños)</option>
+        </optgroup>
+        <optgroup label="Por tipo de usuario">
+          <option value="owners">Dueños de mascotas</option>
+          <option value="staff">Personal de clínicas</option>
+          <option value="all">Todos</option>
+        </optgroup>
       </select>
+      {(audience === 'vet_app' || audience === 'client_app') && (
+        <p className="-mt-2 mb-4 text-xs text-slate-400">
+          Llega solo a esa app, a quienes hayan iniciado sesión en ella al menos una vez en su teléfono.
+        </p>
+      )}
 
       <button
         disabled={disabled}

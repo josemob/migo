@@ -886,17 +886,31 @@ router.post(
     body: z.object({
       title: z.string().min(1).max(120),
       body: z.string().min(1).max(300),
-      audience: z.enum(['owners', 'staff', 'all']).default('owners'),
+      // owners/staff/all: por rol del usuario. vet_app/client_app: por la APP instalada
+      // (un vet que se registró en Migo Vet tiene rol de dueño hasta que una clínica lo suma).
+      audience: z.enum(['owners', 'staff', 'all', 'vet_app', 'client_app']).default('owners'),
     }),
   }),
   asyncHandler(async (req, res) => {
-    const { title, body, audience } = req.body as { title: string; body: string; audience: 'owners' | 'staff' | 'all' };
-    const roleFilter: Prisma.UserWhereInput =
-      audience === 'staff' ? { role: { in: ['VET', 'CLINIC_ADMIN'] } } : audience === 'all' ? {} : { role: 'PET_OWNER' };
-    const tokens = await prisma.pushToken.findMany({
-      where: { user: { status: 'ACTIVE', ...roleFilter } },
-      select: { token: true },
-    });
+    const { title, body, audience } = req.body as {
+      title: string; body: string; audience: 'owners' | 'staff' | 'all' | 'vet_app' | 'client_app';
+    };
+    const active: Prisma.UserWhereInput = { status: 'ACTIVE' };
+    let where: Prisma.PushTokenWhereInput;
+    if (audience === 'vet_app' || audience === 'client_app') {
+      const app = audience === 'vet_app' ? 'vet' : 'client';
+      // Tokens antiguos sin app registrada: se deducen por el perfil (staff/vet => app Vet).
+      const legacy: Prisma.UserWhereInput =
+        app === 'vet'
+          ? { OR: [{ role: { in: ['VET', 'CLINIC_ADMIN'] } }, { staffProfile: { isNot: null } }, { vetProfile: { isNot: null } }] }
+          : { role: 'PET_OWNER', staffProfile: { is: null }, vetProfile: { is: null } };
+      where = { OR: [{ app, user: active }, { app: null, user: { ...active, ...legacy } }] };
+    } else {
+      const roleFilter: Prisma.UserWhereInput =
+        audience === 'staff' ? { role: { in: ['VET', 'CLINIC_ADMIN'] } } : audience === 'all' ? {} : { role: 'PET_OWNER' };
+      where = { user: { ...active, ...roleFilter } };
+    }
+    const tokens = await prisma.pushToken.findMany({ where, select: { token: true } });
     const result = await sendBulkPush(tokens.map((t) => t.token), { title, body, data: { type: 'marketing' } });
     res.json({ devices: tokens.length, sent: result.sent });
   }),
