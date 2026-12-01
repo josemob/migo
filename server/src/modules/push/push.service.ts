@@ -75,29 +75,66 @@ export async function sendPush(userId: string, payload: PushPayload, opts: { app
     // informaban) siguen recibiendo todo, para no cortarle las emergencias a un Migo Vet viejo.
     const tokens = await prisma.pushToken.findMany({
       where: { userId, ...(app ? { OR: [{ app }, { app: null }] } : {}) },
-      select: { token: true },
+      select: { token: true, app: true },
     });
     const messages: ExpoPushMessage[] = tokens
       .map((t) => t.token)
       .filter((t) => Expo.isExpoPushToken(t))
       .map((to) => ({ to, sound: 'default', title: payload.title, body: payload.body, data: payload.data ?? {} }));
 
-    if (!messages.length) return;
-
-    const chunks = expo.chunkPushNotifications(messages);
-    for (const chunk of chunks) {
-      const tickets = await expo.sendPushNotificationsAsync(chunk);
-      // Limpia tokens inválidos (DeviceNotRegistered)
-      tickets.forEach((ticket, i) => {
-        if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
-          const bad = (chunk[i]?.to as string) ?? '';
-          if (bad) void prisma.pushToken.deleteMany({ where: { token: bad } });
-        }
-      });
-    }
+    // Si el usuario tiene las dos apps (avisos para ambas), cada app va en su propio lote.
+    const appOf = new Map(tokens.map((t) => [t.token, t.app ?? 'unknown']));
+    await deliver(messages, (to) => appOf.get(to) ?? 'unknown');
   } catch (e) {
     console.error('[push] sendPush failed', e);
   }
+}
+
+/**
+ * Entrega mensajes a Expo y devuelve cuántos aceptó.
+ *
+ * Expo rechaza un lote ENTERO si mezcla teléfonos de dos proyectos (Migo y Migo Vet son
+ * proyectos distintos). Por eso: (1) se agrupa por app cuando se conoce y (2) si un lote falla,
+ * se reintenta mensaje por mensaje. Limpia los tokens que ya no existen.
+ */
+async function deliver(messages: ExpoPushMessage[], groupOf?: (to: string) => string): Promise<number> {
+  if (!messages.length) return 0;
+  const groups = new Map<string, ExpoPushMessage[]>();
+  for (const m of messages) {
+    const key = groupOf ? groupOf(m.to as string) : 'all';
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  }
+  let sent = 0;
+  const handle = (chunk: ExpoPushMessage[], tickets: Awaited<ReturnType<Expo['sendPushNotificationsAsync']>>) => {
+    tickets.forEach((ticket, i) => {
+      if (ticket.status === 'ok') sent++;
+      else if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
+        const bad = (chunk[i]?.to as string) ?? '';
+        if (bad) void prisma.pushToken.deleteMany({ where: { token: bad } });
+      }
+    });
+  };
+  for (const group of groups.values()) {
+    for (const chunk of expo.chunkPushNotifications(group)) {
+      try {
+        handle(chunk, await expo.sendPushNotificationsAsync(chunk));
+      } catch (e) {
+        if (chunk.length === 1) {
+          console.error('[push] envío falló', e instanceof Error ? e.message : e);
+          continue;
+        }
+        // Lote mixto u otro error de lote: uno por uno.
+        for (const m of chunk) {
+          try {
+            handle([m], await expo.sendPushNotificationsAsync([m]));
+          } catch (err) {
+            console.error('[push] envío individual falló', err instanceof Error ? err.message : err);
+          }
+        }
+      }
+    }
+  }
+  return sent;
 }
 
 /**
@@ -108,22 +145,13 @@ export async function sendBulkPush(tokens: string[], payload: PushPayload): Prom
   try {
     const valid = Array.from(new Set(tokens)).filter((t) => Expo.isExpoPushToken(t));
     if (!valid.length) return { sent: 0 };
+    // App de cada token (para no mezclar proyectos de Expo en un mismo lote).
+    const rows = await prisma.pushToken.findMany({ where: { token: { in: valid } }, select: { token: true, app: true } });
+    const appOf = new Map(rows.map((r) => [r.token, r.app ?? 'unknown']));
     const messages: ExpoPushMessage[] = valid.map((to) => ({
       to, sound: 'default', title: payload.title, body: payload.body, data: payload.data ?? {},
     }));
-    const chunks = expo.chunkPushNotifications(messages);
-    let sent = 0;
-    for (const chunk of chunks) {
-      const tickets = await expo.sendPushNotificationsAsync(chunk);
-      tickets.forEach((ticket, i) => {
-        if (ticket.status === 'ok') sent++;
-        else if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') {
-          const bad = (chunk[i]?.to as string) ?? '';
-          if (bad) void prisma.pushToken.deleteMany({ where: { token: bad } });
-        }
-      });
-    }
-    return { sent };
+    return { sent: await deliver(messages, (to) => appOf.get(to) ?? 'unknown') };
   } catch (e) {
     console.error('[push] sendBulkPush failed', e);
     return { sent: 0 };

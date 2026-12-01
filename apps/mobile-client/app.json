@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.migo.client",
-      "versionCode": 7,
+      "versionCode": 8,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#7F398A",
